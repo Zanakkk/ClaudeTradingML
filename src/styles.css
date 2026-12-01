@@ -334,3 +334,32 @@ nav button span { font-size: 10px; }
 .indgroups { display: flex; flex-direction: column; gap: 8px; }
 .indgroups .chip-label { flex: none; align-self: center; font-size: 11px; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); min-width: 66px; }
 .ind-note { font-size: 12px; margin: 2px 0 0; }
+
+/* ---- Kartu screener versi simpel ---- */
+.qcard { background: var(--surface); border: 1px solid var(--line); border-radius: var(--r); padding: 14px; display: flex; flex-direction: column; gap: 12px; position: relative; overflow: hidden; }
+.qcard.BELI { border-color: rgba(79,214,165,.55); }
+.qcard.TUNGGU { border-color: rgba(242,184,75,.35); }
+.q-head { display: flex; align-items: center; gap: 10px; cursor: pointer; }
+.q-call { display: flex; flex-direction: column; gap: 2px; padding: 10px 12px; border-radius: 12px; background: var(--raised); }
+.q-call b { font: 700 16px var(--display); letter-spacing: .02em; } .q-call span { font-size: 12.5px; color: var(--muted); }
+.q-call.BELI { background: var(--up); } .q-call.BELI b, .q-call.BELI span { color: #052418; }
+.q-call.TUNGGU b { color: var(--amber); } .q-call.HINDARI b { color: var(--muted); }
+.q-stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.q-stats div, .q-plan div { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.q-stats small, .q-plan small { color: var(--muted); font-size: 10.5px; letter-spacing: .04em; text-transform: uppercase; }
+.q-stats b { font: 700 20px/1.1 var(--display); } .q-stats em, .q-plan em { font-style: normal; color: var(--muted); font-size: 11.5px; }
+.q-cap { font-size: 12px; color: var(--muted); margin-bottom: -4px; }
+.q-plan { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; padding: 10px; border-radius: 12px; background: var(--bg); }
+.q-plan b { font: 600 15px var(--mono); } .q-plan .up em { color: var(--up); } .q-plan .down em { color: var(--down); }
+.q-mc { padding: 10px 12px; border-radius: 12px; background: var(--bg); border: 1px solid #2A5062; font-size: 13.5px; line-height: 1.55; }
+.q-mc > b { display: block; margin-bottom: 4px; font-size: 11px; letter-spacing: .08em; text-transform: uppercase; color: var(--amber); }
+.q-mc p { margin: 0; }
+.q-note { color: #6F8B96; font-size: 12px; line-height: 1.5; margin: 0; }
+.q-det summary { cursor: pointer; color: var(--amber); font-size: 13px; font-weight: 600; padding: 4px 0; }
+.q-ind { width: 100%; border-collapse: collapse; margin: 8px 0; font-size: 12.5px; }
+.q-ind td { padding: 6px 4px; border-top: 1px solid var(--line); vertical-align: top; }
+.q-ind td:nth-child(2) { white-space: nowrap; } .q-ind td:nth-child(3) { color: var(--muted); }
+.q-ind .mk { text-align: right; font-weight: 700; } .q-ind .ok .mk { color: var(--up); } .q-ind .bad .mk { color: var(--down); } .q-ind .mid .mk { color: var(--muted); }
+.card.filt { display: flex; flex-direction: column; gap: 10px; }
+.card.filt h3 { margin: 0; }
+.card.filt .chip-label { flex: none; min-width: 86px; font-size: 11px; color: var(--muted); align-self: center; }

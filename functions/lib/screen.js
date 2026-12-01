@@ -3,6 +3,7 @@ import { compute, entryAt, trendUpAt } from "./rules.js";
 import { sma } from "./indicators.js";
 
 const last = (a) => a[a.length - 1];
+const fmtN = (v) => (v >= 100 ? v.toFixed(0) : v >= 1 ? v.toFixed(2) : v.toFixed(4));
 const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
 const feeSide = (usd, s) => Math.max(s.minFeeUsd, (usd * s.feePctPerSide) / 100) + s.fixedFeeUsd;
 
@@ -174,8 +175,35 @@ export function analyze(symbol, h1, d1, s0) {
   ];
   const strong = checks.every((c) => c.ok);
 
+  // Pembacaan tiap indikator saat ini (untuk ditampilkan apa adanya di kartu)
+  const X = ind.x, k = n - 1;
+  const pb = (X.close[k] - X.bb.lower[k]) / (X.bb.upper[k] - X.bb.lower[k]);
+  const up50 = X.sma50[k] > X.sma50[k - 5];
+  const rows = [
+    { k: "sma", name: "SMA 20 / 50", val: `${fmtN(X.sma20[k])} / ${fmtN(X.sma50[k])}`,
+      st: X.sma20[k] > X.sma50[k] && up50 ? "ok" : X.sma20[k] < X.sma50[k] && !up50 ? "bad" : "mid",
+      tx: X.sma20[k] > X.sma50[k] && up50 ? "tren naik" : X.sma20[k] < X.sma50[k] && !up50 ? "tren turun" : "belum jelas" },
+    { k: "rsi", name: "RSI 14", val: X.rsi[k].toFixed(0),
+      st: X.rsi[k] <= 45 && hourlyUp ? "ok" : X.rsi[k] > 70 ? "bad" : "mid",
+      tx: X.rsi[k] < 30 ? "jenuh jual" : X.rsi[k] <= 45 ? "koreksi, area beli" : X.rsi[k] > 70 ? "jenuh beli, rawan turun" : "netral" },
+    { k: "bb", name: "Bollinger Band", val: `${Math.round(clamp(pb, -0.5, 1.5) * 100)}%`,
+      st: pb < 0.3 ? "ok" : pb > 0.85 ? "bad" : "mid",
+      tx: pb < 0.3 ? "dekat pita bawah, relatif murah" : pb > 0.85 ? "dekat pita atas, relatif mahal" : "di tengah pita" },
+    { k: "bw", name: "Bandwidth BB", val: `${X.bw[k].toFixed(1)}%`,
+      st: X.bw[k] >= 1.2 ? "ok" : "bad", tx: X.bw[k] >= 1.2 ? "ruang gerak cukup" : "terlalu sempit untuk menutup fee" },
+    { k: "srsi", name: "Stoch RSI", val: `${(X.sk[k] ?? 0).toFixed(0)} / ${(X.sd[k] ?? 0).toFixed(0)}`,
+      st: X.sk[k] > X.sd[k] && X.sk[k] < 50 ? "ok" : X.sk[k] > 80 ? "bad" : "mid",
+      tx: X.sk[k] > X.sd[k] && X.sk[k] < 50 ? "baru berbalik naik" : X.sk[k] > 80 ? "jenuh beli" : X.sk[k] < 20 ? "jenuh jual, belum berbalik" : "netral" },
+    { k: "dmi", name: "DMI / ADX", val: `ADX ${X.adx[k].toFixed(0)}`,
+      st: X.adx[k] >= 18 && X.pdi[k] > X.mdi[k] ? "ok" : X.adx[k] >= 25 && X.mdi[k] > X.pdi[k] ? "bad" : "mid",
+      tx: X.adx[k] < 18 ? "tren lemah / mendatar" : X.pdi[k] > X.mdi[k] ? "pembeli lebih kuat" : "penjual lebih kuat" },
+  ];
+  // Kesimpulan: siap beli (semua aturan masuk terpenuhi sekarang), tunggu (tren naik, belum ada pemicu), hindari
+  const call = setupNow && hourlyUp ? "BELI" : hourlyUp ? "TUNGGU" : "HINDARI";
+  const conf = nT < 8 ? "Belum cukup data" : strong ? "Tinggi" : verdict === "KANDIDAT" ? "Sedang" : "Rendah";
+
   const reasons = [];
-  if (hourlyUp) reasons.push("tren 1 jam naik"); else reasons.push("tren 1 jam belum naik");
+  if (hourlyUp) reasons.push("tren 1 jam naik (SMA + ADX)"); else reasons.push("tren 1 jam belum naik");
   if (setupNow) reasons.push("sinyal masuk baru muncul");
   if (!feeOk) reasons.push("target profit tipis dibanding fee");
   if (!liquid) reasons.push("volume transaksi kecil");
@@ -190,7 +218,7 @@ export function analyze(symbol, h1, d1, s0) {
     bt: { trades: nT, winRate, winShr, avgNet, profitFactor },
     hit: { h1: hitStats(h1, tpPct / 100, slPct / 100, 1), d1: hitStats(h1, tpPct / 100, slPct / 100, 7) },
     entry: setupNow ? { price, sl: price - s.slAtr * A, tp: price + s.tpAtr * A } : null,
-    mc, netTpPct, holdH, checks, strong,
+    mc, netTpPct, holdH, checks, strong, ind: rows, call, conf,
     score: Math.round(score), verdict, reasons,
   };
 }

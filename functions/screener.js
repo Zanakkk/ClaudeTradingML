@@ -28,5 +28,5 @@ export async function runScreener(symbols, settings, name = {}) {
   });
   const ok = res.filter((r) => r.status === "ok").sort((a, b) => b.score - a.score);
   const skipped = res.filter((r) => r.status !== "ok").map((r) => r.symbol);
-  return { v: 6, generatedAt: Date.now(), results: ok, skipped };
+  return { v: 7, generatedAt: Date.now(), results: ok, skipped };
 }
