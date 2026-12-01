@@ -331,3 +331,6 @@ nav button span { font-size: 10px; }
   .cards { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .stack.cols { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
+.indgroups { display: flex; flex-direction: column; gap: 8px; }
+.indgroups .chip-label { flex: none; align-self: center; font-size: 11px; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); min-width: 66px; }
+.ind-note { font-size: 12px; margin: 2px 0 0; }

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, useCallback } from "react";
 import { createChart, CandlestickSeries, LineSeries, HistogramSeries, ColorType, CrosshairMode } from "lightweight-charts";
-import { ema, vwap, rsi, macd, bollinger, stochastic } from "../../functions/lib/indicators.js";
+import { sma, rsi, bollinger, bandwidth, stochRsi, dmi } from "../../functions/lib/indicators.js";
 import { getJSON, fmt, pct, errText } from "../lib/api.js";
 import { Icon, Notice } from "./ui.jsx";
 
@@ -12,18 +12,20 @@ const TFS = {
   "1W": { interval: "1wk", range: "5y", intraday: false },
 };
 
-const INDS = [
-  { key: "ema20", label: "EMA 20", color: "#F2B84B" },
-  { key: "ema50", label: "EMA 50", color: "#6EA8FF" },
-  { key: "ema200", label: "EMA 200", color: "#C792EA" },
-  { key: "vwap", label: "VWAP", color: "#5CE1E6" },
-  { key: "bb", label: "Bollinger", color: "#8FA6B0" },
-  { key: "vol", label: "Volume", color: "#6B8794" },
+// Utama = di atas harga / panel RSI, aktif dari awal. Tambahan = panel di bawah, nyalakan sesuai kebutuhan.
+const MAIN = [
+  { key: "sma20", label: "SMA 20", color: "#F2B84B" },
+  { key: "sma50", label: "SMA 50", color: "#6EA8FF" },
+  { key: "sma200", label: "SMA 200", color: "#C792EA" },
+  { key: "bb", label: "Bollinger Band", color: "#8FA6B0" },
   { key: "rsi", label: "RSI", color: "#F2B84B" },
-  { key: "stoch", label: "Stochastic", color: "#6EA8FF" },
-  { key: "macd", label: "MACD", color: "#FF9F6B" },
 ];
-const DEFAULT_ON = { ema20: true, ema50: true, vol: true };
+const EXTRA = [
+  { key: "bbw", label: "BB Bandwidth", color: "#5CE1E6" },
+  { key: "srsi", label: "Stoch RSI", color: "#6EA8FF" },
+  { key: "dmi", label: "DMI", color: "#4FD6A5" },
+];
+const DEFAULT_ON = { sma20: true, sma50: true, bb: true, rsi: true };
 const UP = "#4FD6A5", DOWN = "#FF7A7A";
 
 const load = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } };
@@ -31,7 +33,7 @@ const cut = (arr, n) => arr.map((v, i) => (i < n ? null : v));
 
 export default function ChartView({ symbol, watched, onToggleWatch }) {
   const [tfKey, setTfKey] = useState(() => localStorage.getItem("tf") || "15m");
-  const [on, setOn] = useState(() => load("inds", DEFAULT_ON));
+  const [on, setOn] = useState(() => load("inds2", DEFAULT_ON));
   const [data, setData] = useState(null);
   const [error, setError] = useState(null);
   const [loading, setLoading] = useState(false);
@@ -67,8 +69,8 @@ export default function ChartView({ symbol, watched, onToggleWatch }) {
   }, [symbol]);
 
   const setTf = (k) => { setTfKey(k); localStorage.setItem("tf", k); };
-  const toggle = (k) => setOn((o) => { const n = { ...o, [k]: !o[k] }; localStorage.setItem("inds", JSON.stringify(n)); return n; });
-  const subPanes = (on.rsi ? 1 : 0) + (on.stoch ? 1 : 0) + (on.macd ? 1 : 0);
+  const toggle = (k) => setOn((o) => { const n = { ...o, [k]: !o[k] }; localStorage.setItem("inds2", JSON.stringify(n)); return n; });
+  const subPanes = (on.rsi ? 1 : 0) + (on.bbw ? 1 : 0) + (on.srsi ? 1 : 0) + (on.dmi ? 1 : 0);
 
   useEffect(() => {
     if (!data || !boxRef.current) return;
@@ -106,38 +108,33 @@ export default function ChartView({ symbol, watched, onToggleWatch }) {
       return s;
     };
 
-    if (on.vol) {
-      const v = chart.addSeries(HistogramSeries, { priceFormat: { type: "volume" }, priceScaleId: "vol", priceLineVisible: false, lastValueVisible: false });
-      v.setData(T.map((time, i) => ({ time, value: data.volume[i], color: data.close[i] >= data.open[i] ? "rgba(79,214,165,.30)" : "rgba(255,122,122,.30)" })));
-      chart.priceScale("vol").applyOptions({ scaleMargins: { top: 0.82, bottom: 0 } });
-      candle.priceScale().applyOptions({ scaleMargins: { top: 0.06, bottom: 0.2 } });
-    }
-    if (on.ema20) line(cut(ema(data.close, 20), 19), INDS[0].color);
-    if (on.ema50) line(cut(ema(data.close, 50), 49), INDS[1].color);
-    if (on.ema200) line(cut(ema(data.close, 200), 199), INDS[2].color);
-    if (on.vwap && intraday) line(vwap(T, data.high, data.low, data.close, data.volume), INDS[3].color, { lineWidth: 1 });
+    candle.priceScale().applyOptions({ scaleMargins: { top: 0.06, bottom: 0.06 } });
+    if (on.sma20) line(sma(data.close, 20), MAIN[0].color);
+    if (on.sma50) line(sma(data.close, 50), MAIN[1].color);
+    if (on.sma200) line(sma(data.close, 200), MAIN[2].color);
+    const bb = bollinger(data.close);
     if (on.bb) {
-      const b = bollinger(data.close);
-      line(b.upper, "#8FA6B0", { lineWidth: 1 });
-      line(b.lower, "#8FA6B0", { lineWidth: 1 });
-      line(b.mid, "#6B8794", { lineWidth: 1, lineStyle: 2 });
+      line(bb.upper, "#8FA6B0", { lineWidth: 1 });
+      line(bb.lower, "#8FA6B0", { lineWidth: 1 });
+      line(bb.mid, "#6B8794", { lineWidth: 1, lineStyle: 2 });
     }
 
     const guide = (s, ...prices) => prices.forEach((price) => s.createPriceLine({ price, color: "#3A5B69", lineStyle: 2, lineWidth: 1, axisLabelVisible: false }));
     let pane = 1;
     if (on.rsi) { guide(line(rsi(data.close), "#F2B84B", {}, pane), 70, 30); pane++; }
-    if (on.stoch) {
-      const { k, d } = stochastic(data.high, data.low, data.close);
+    if (on.bbw) { line(bandwidth(bb), "#5CE1E6", {}, pane); pane++; }
+    if (on.srsi) {
+      const { k, d } = stochRsi(data.close);
       guide(line(k, "#6EA8FF", {}, pane), 80, 20);
       line(d, "#FF9F6B", {}, pane);
       pane++;
     }
-    if (on.macd) {
-      const m = macd(data.close);
-      const h = chart.addSeries(HistogramSeries, { priceLineVisible: false, lastValueVisible: false }, pane);
-      h.setData(T.map((time, i) => ({ time, value: m.hist[i], color: m.hist[i] >= 0 ? "rgba(79,214,165,.6)" : "rgba(255,122,122,.6)" })).slice(26));
-      line(m.line, "#6EA8FF", {}, pane);
-      line(m.signal, "#FF9F6B", {}, pane);
+    if (on.dmi) {
+      const m = dmi(data.high, data.low, data.close);
+      guide(line(m.adx, "#F2B84B", {}, pane), 25);
+      line(m.plus, "#4FD6A5", { lineWidth: 1 }, pane);
+      line(m.minus, "#FF7A7A", { lineWidth: 1 }, pane);
+      pane++;
     }
     chart.panes().forEach((p, i) => p.setStretchFactor?.(i === 0 ? 3 : 1));
 
@@ -184,12 +181,18 @@ export default function ChartView({ symbol, watched, onToggleWatch }) {
         <button className="refresh" aria-label="Muat ulang" onClick={fetchData}><Icon name="refresh" /></button>
       </div>
 
-      <div className="chips">
-        {INDS.map((i) => (
-          <button key={i.key} className={`chip ${on[i.key] ? "active" : ""}`} onClick={() => toggle(i.key)}>
-            <i style={{ background: i.color }} />{i.label}
-          </button>
+      <div className="indgroups">
+        {[["Utama", MAIN], ["Tambahan", EXTRA]].map(([title, list]) => (
+          <div className="chips" key={title}>
+            <span className="chip-label">{title}</span>
+            {list.map((i) => (
+              <button key={i.key} className={`chip ${on[i.key] ? "active" : ""}`} onClick={() => toggle(i.key)}>
+                <i style={{ background: i.color }} />{i.label}
+              </button>
+            ))}
+          </div>
         ))}
+        <p className="muted ind-note">RSI di atas 70 = jenuh beli, di bawah 30 = jenuh jual. Harga menyentuh pita Bollinger bukan otomatis sinyal. DMI: garis hijau +DI vs merah −DI, ADX (kuning) di atas 25 = tren kuat.</p>
       </div>
 
       {bar && (

@@ -96,3 +96,59 @@ export function bollinger(close, period = 20, mult = 2) {
   });
   return { mid, upper, lower };
 }
+
+// Lebar Bollinger Band (%): (atas − bawah) / tengah × 100. Kecil = harga menyempit (squeeze).
+export function bandwidth(b) {
+  return b.mid.map((m, i) => (m == null || b.upper[i] == null ? null : ((b.upper[i] - b.lower[i]) / m) * 100));
+}
+
+// Stochastic RSI: stochastic yang dihitung dari nilai RSI (0–100), dihaluskan K dan D.
+export function stochRsi(close, rsiP = 14, stochP = 14, kSm = 3, dSm = 3) {
+  const r = rsi(close, rsiP);
+  const raw = r.map((v, i) => {
+    if (v == null || i < rsiP + stochP - 1) return null;
+    const w = r.slice(i - stochP + 1, i + 1);
+    const hh = Math.max(...w), ll = Math.min(...w);
+    return hh === ll ? 50 : ((v - ll) / (hh - ll)) * 100;
+  });
+  const smooth = (arr, n) => arr.map((_, i) => {
+    if (i < n - 1) return null;
+    const w = arr.slice(i - n + 1, i + 1);
+    return w.some((x) => x == null) ? null : w.reduce((a, b) => a + b, 0) / n;
+  });
+  const k = smooth(raw, kSm);
+  return { k, d: smooth(k, dSm) };
+}
+
+// DMI / ADX (Wilder): +DI, −DI, dan ADX (kekuatan tren, bukan arah).
+export function dmi(high, low, close, period = 14) {
+  const n = close.length;
+  const plus = Array(n).fill(null), minus = Array(n).fill(null), adx = Array(n).fill(null);
+  if (n <= period * 2) return { plus, minus, adx };
+  const tr = [0], pdm = [0], mdm = [0];
+  for (let i = 1; i < n; i++) {
+    const up = high[i] - high[i - 1], dn = low[i - 1] - low[i];
+    pdm.push(up > dn && up > 0 ? up : 0);
+    mdm.push(dn > up && dn > 0 ? dn : 0);
+    tr.push(Math.max(high[i] - low[i], Math.abs(high[i] - close[i - 1]), Math.abs(low[i] - close[i - 1])));
+  }
+  let sTr = 0, sP = 0, sM = 0;
+  for (let i = 1; i <= period; i++) { sTr += tr[i]; sP += pdm[i]; sM += mdm[i]; }
+  const dx = Array(n).fill(null);
+  const put = (i) => {
+    plus[i] = sTr ? (100 * sP) / sTr : 0;
+    minus[i] = sTr ? (100 * sM) / sTr : 0;
+    const t = plus[i] + minus[i];
+    dx[i] = t ? (100 * Math.abs(plus[i] - minus[i])) / t : 0;
+  };
+  put(period);
+  for (let i = period + 1; i < n; i++) {
+    sTr = sTr - sTr / period + tr[i]; sP = sP - sP / period + pdm[i]; sM = sM - sM / period + mdm[i];
+    put(i);
+  }
+  let a = 0;
+  for (let i = period; i < period * 2; i++) a += dx[i];
+  a /= period; adx[period * 2 - 1] = a;
+  for (let i = period * 2; i < n; i++) { a = (a * (period - 1) + dx[i]) / period; adx[i] = a; }
+  return { plus, minus, adx };
+}
