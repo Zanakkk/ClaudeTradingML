@@ -114,7 +114,7 @@ export const api = onRequest(
         const cfg = PREDICT_TF[req.query.tf] || PREDICT_TF["1h"];
         const [c, settings] = await Promise.all([candles(symbol, cfg.interval, cfg.range), getSettings()]);
         const sset = feeSettings(symbol, settings);
-        const out = predict(c, sset, cfg.horizon);
+        const out = predict(c, sset, cfg.horizon, cfg.interval);
         if (out.error) return json(res, 200, { symbol, error: out.error }, "public, max-age=60");
         return json(
           res, 200,
@@ -137,7 +137,7 @@ export const api = onRequest(
         }
         const ref = db().doc("screener/latest");
         const snap = await ref.get();
-        const fresh = snap.exists && snap.data().v === 5 && Date.now() - snap.data().generatedAt < 20 * 60 * 1000;
+        const fresh = snap.exists && snap.data().v === 6 && Date.now() - snap.data().generatedAt < 20 * 60 * 1000;
         if (fresh && !req.query.refresh) return json(res, 200, { ...snap.data(), maxPriceUsd: settings.maxPriceUsd, fee: feeInfo(settings), idrPerUsd: settings.idrPerUsd }, "public, max-age=60");
         const out = await runScreener(UNIVERSE, settings);
         await ref.set(out);

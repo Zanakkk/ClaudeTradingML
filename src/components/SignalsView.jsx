@@ -53,7 +53,7 @@ export default function SignalsView({ onOpen }) {
       </section>
       {msg && <p className="muted pad">{msg}</p>}
       <div className="rules">
-        <span>Modal ${s.capitalUsd}</span><span>Risiko {s.riskPct}% / trade</span><span>Fee {s.feePctPerSide}% / sisi</span><span>SL {s.slAtr}× · TP {s.tpAtr}× ATR</span>
+        <span>Modal ${s.capitalUsd}</span><span>Risiko {s.riskPct}% / trade</span><span>Fee {s.feePctPerSide}% / sisi</span><span>SL {s.slAtr}σ · TP {s.tpAtr}σ Bollinger</span>
       </div>
 
       {rows.map((r) => {
@@ -64,7 +64,7 @@ export default function SignalsView({ onOpen }) {
             <div className="srow">
               <div className="sname">
                 <b className="sym">{r.symbol}</b>
-                <span className="muted">{r.action === "ERROR" ? "Tidak ada data" : `Tren 1 jam ${r.trend === "UP" ? "naik" : "belum naik"} · Stochastic ${fmt(r.stochK, 0)}`}</span>
+                <span className="muted">{r.action === "ERROR" ? "Tidak ada data" : `Tren 1 jam ${r.trend === "UP" ? "naik" : "belum naik"} · RSI ${fmt(r.rsi, 0)} · Stoch RSI ${fmt(r.stochK, 0)}`}</span>
               </div>
               <span className="mono">{fmt(r.price)}</span>
               <span className={`badge ${r.action}`}>{LABEL[r.action] || r.action}</span>

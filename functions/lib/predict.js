@@ -1,17 +1,9 @@
-import { ema, atr, rsi, macd, stochastic } from "./indicators.js";
+import { compute, trendUpAt, trendDownAt, entryAt, RULES } from "./rules.js";
 
 const mean = (a) => a.reduce((s, x) => s + x, 0) / a.length;
 const std = (a) => { const m = mean(a); return Math.sqrt(mean(a.map((x) => (x - m) ** 2))); };
 const quant = (sorted, p) => sorted[Math.min(sorted.length - 1, Math.max(0, Math.floor(p * (sorted.length - 1))))];
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
-
-function crossUpAt(st, i) {
-  for (let q = i; q > i - 3; q--) {
-    const k = st.k[q], d = st.d[q], k0 = st.k[q - 1], d0 = st.d[q - 1];
-    if (k != null && d != null && k0 != null && d0 != null && k0 <= d0 && k > d && Math.min(k0, d0) < 30) return true;
-  }
-  return false;
-}
 
 /**
  * Bukan ramalan harga. Tiga hal yang dihitung dari riwayat harga simbol itu sendiri:
@@ -70,17 +62,17 @@ function simulate(c, s, horizon, atrNow, price, iters = 1000) {
   };
 }
 
-export function predict(c, s, horizon) {
+export function predict(c, s, horizon, interval = "1h") {
   const n = c.close.length;
   if (n < 150) return { error: "not_enough_data" };
   const { close, high, low } = c;
-  const e20 = ema(close, 20), e50 = ema(close, 50);
-  const r = rsi(close, 14), m = macd(close), a = atr(high, low, close, 14), st = stochastic(high, low, close);
+  const x = compute(c);
+  const bwMin = interval === "15m" || interval === "5m" ? RULES.bwMin15m : RULES.bwMin1h;
   const warm = 60;
 
-  const trendAt = (i) => (close[i] > e50[i] && e50[i] > e50[i - 3] ? 1 : close[i] < e50[i] && e50[i] < e50[i - 3] ? -1 : 0);
+  const trendAt = (i) => (trendUpAt(x, i) ? 1 : trendDownAt(x, i) ? -1 : 0);
   const rb = (v) => (v < 35 ? 0 : v < 50 ? 1 : v < 65 ? 2 : 3);
-  const keyAt = (i) => `${trendAt(i)}|${rb(r[i])}|${m.hist[i] > 0 ? 1 : 0}`;
+  const keyAt = (i) => `${trendAt(i)}|${rb(x.rsi[i])}|${x.sk[i] > x.sd[i] ? 1 : 0}`;
 
   // --- analog historis ---
   const fwd = [];
@@ -100,18 +92,22 @@ export function predict(c, s, horizon) {
     avg: mean(rets), median: quant(rets, 0.5), p10: quant(rets, 0.1), p90: quant(rets, 0.9),
   };
 
-  // --- skor kondisi ---
+  // --- skor kondisi (hanya SMA, Bollinger, RSI + Bandwidth, Stoch RSI, DMI) ---
   const factors = [];
   const add = (label, text, pts) => factors.push({ label, text, pts: Math.round(pts) });
-  add("Tren (EMA 50)", tNow === 1 ? "Naik" : tNow === -1 ? "Turun" : "Datar", tNow * 30);
-  const rv = r[now];
+  add("Tren (SMA 50 + DMI)", tNow === 1 ? "Naik, ADX " + x.adx[now].toFixed(0) : tNow === -1 ? "Turun, ADX " + x.adx[now].toFixed(0) : "Datar / belum jelas", tNow * 30);
+  const rv = x.rsi[now];
   add("RSI 14", rv.toFixed(0) + (rv > 70 ? " · jenuh beli" : rv < 30 ? " · jenuh jual" : ""), rv > 75 ? 5 : rv < 25 ? -5 : clamp((rv - 50) * 0.6, -15, 15));
-  const hNow = m.hist[now], hPrev = m.hist[now - 1];
-  add("MACD", hNow > 0 ? (hNow > hPrev ? "Positif, menguat" : "Positif, melemah") : hNow > hPrev ? "Negatif, membaik" : "Negatif, memburuk",
-    hNow > 0 ? (hNow > hPrev ? 15 : 5) : hNow > hPrev ? -5 : -15);
-  const kv = st.k[now] ?? 50;
-  add("Stochastic", kv.toFixed(0) + (kv < 20 ? " · zona bawah" : kv > 80 ? " · zona atas" : ""), kv < 20 ? 8 : kv > 80 ? -8 : 0);
-  add("Harga vs EMA 20", close[now] > e20[now] ? "Di atas" : "Di bawah", close[now] > e20[now] ? 10 : -10);
+  const pb = (close[now] - x.bb.lower[now]) / (x.bb.upper[now] - x.bb.lower[now]);
+  add("Posisi di Bollinger", pb > 1 ? "Di atas pita atas" : pb < 0 ? "Di bawah pita bawah" : `${(pb * 100).toFixed(0)}% dari bawah ke atas pita`, pb < 0.1 ? 6 : pb > 0.9 ? -6 : 0);
+  const bwNow = x.bw[now], bwHist = x.bw.slice(Math.max(0, now - 120), now).filter((v) => v != null).sort((p, q) => p - q);
+  const bwPct = bwHist.length ? (bwHist.filter((v) => v <= bwNow).length / bwHist.length) * 100 : 50;
+  add("Bandwidth Bollinger", `${bwNow.toFixed(1)}%` + (bwPct < 20 ? " · menyempit" : bwPct > 80 ? " · melebar" : ""), 0);
+  const kv = x.sk[now] ?? 50;
+  add("Stoch RSI", kv.toFixed(0) + (kv < 20 ? " · zona bawah" : kv > 80 ? " · zona atas" : ""), kv < 20 ? 8 : kv > 80 ? -8 : 0);
+  const dir = x.pdi[now] > x.mdi[now] ? 1 : -1;
+  add("DMI", `+DI ${x.pdi[now].toFixed(0)} · −DI ${x.mdi[now].toFixed(0)}`, dir * (x.adx[now] >= 25 ? 12 : 6));
+  add("Harga vs SMA 20", close[now] > x.sma20[now] ? "Di atas" : "Di bawah", close[now] > x.sma20[now] ? 10 : -10);
   add("Analog historis", `${analog.pUp.toFixed(0)}% naik vs ${basePUp.toFixed(0)}% biasa`, clamp(analog.pUp - basePUp, -20, 20));
   const score = clamp(Math.round(factors.reduce((t, f) => t + f.pts, 0)), -100, 100);
   const outlook = score >= 40 ? "Bullish" : score >= 15 ? "Condong naik" : score > -15 ? "Netral" : score > -40 ? "Condong turun" : "Bearish";
@@ -132,8 +128,8 @@ export function predict(c, s, horizon) {
   const rtFeePct = ((2 * feeSide(s.capitalUsd)) / s.capitalUsd) * 100;
   const trades = [];
   for (let i = warm + 5; i < n - 1; ) {
-    if (trendAt(i) === 1 && a[i] > 0 && crossUpAt(st, i) && Math.abs(close[i] - e20[i]) <= a[i]) {
-      const entry = close[i], sl = entry - s.slAtr * a[i], tp = entry + s.tpAtr * a[i];
+    if (entryAt(x, i, bwMin)) {
+      const entry = close[i], sl = entry - s.slAtr * x.u[i], tp = entry + s.tpAtr * x.u[i];
       const end = Math.min(n - 1, i + horizon * 2);
       let exit = null, j = i + 1;
       for (; j <= end; j++) {
@@ -156,10 +152,10 @@ export function predict(c, s, horizon) {
     totalNet: trades.reduce((t, x) => t + x.net, 0),
     profitFactor: lossSum ? wins.reduce((t, x) => t + x.net, 0) / lossSum : null,
     rtFeePct,
-    tpPct: ((a[now] * s.tpAtr) / price) * 100,
+    tpPct: ((x.u[now] * s.tpAtr) / price) * 100,
   };
 
-  const mc = simulate(c, s, horizon, a[now], price);
+  const mc = simulate(c, s, horizon, x.u[now], price);
 
-  return { price, atrPct: (a[now] / price) * 100, horizon, score, outlook, confidence, factors, analog, basePUp, cone, backtest, mc };
+  return { price, atrPct: (x.u[now] / price) * 100, horizon, score, outlook, confidence, factors, analog, basePUp, cone, backtest, mc };
 }

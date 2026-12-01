@@ -214,7 +214,7 @@ export default function ChartView({ symbol, watched, onToggleWatch }) {
       {sig && sig.action && sig.action !== "ERROR" && sig.action !== "NO_DATA" && (
         <div className={`sigbox ${sig.action}`}>
           <b>{sig.action === "BUY" ? "Sinyal beli aktif" : sig.action === "SKIP_FEE" ? "Sinyal teknikal ada, tapi fee terlalu besar" : "Belum ada sinyal beli"}</b>
-          <span>Tren 1 jam {sig.trend === "UP" ? "naik" : "belum naik"} · Stochastic {fmt(sig.stochK, 0)}</span>
+          <span>Tren 1 jam {sig.trend === "UP" ? "naik" : "belum naik"} · RSI {fmt(sig.rsi, 0)} · Stoch RSI {fmt(sig.stochK, 0)}</span>
           {sig.sl != null && <span className="mono">SL {fmt(sig.sl)} · TP {fmt(sig.tp)} · net TP ${fmt(sig.netTp)}</span>}
         </div>
       )}

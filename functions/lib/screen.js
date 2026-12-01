@@ -1,30 +1,23 @@
 import { isIdx, feeSettings } from "./market.js";
-import { ema, atr, stochastic } from "./indicators.js";
+import { compute, entryAt, trendUpAt } from "./rules.js";
+import { sma } from "./indicators.js";
 
 const last = (a) => a[a.length - 1];
 const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
 const feeSide = (usd, s) => Math.max(s.minFeeUsd, (usd * s.feePctPerSide) / 100) + s.fixedFeeUsd;
 
-// Sinyal masuk (aturan yang sama dengan halaman Sinyal, di timeframe 1 jam):
-// tren naik + stochastic K menyilang naik di atas D dari zona bawah.
+// Sinyal masuk: aturan tunggal di lib/rules.js (SMA + Bollinger + RSI, ditambah Bandwidth, Stoch RSI, DMI) pada timeframe 1 jam.
 function entrySignals(h) {
-  const e50 = ema(h.close, 50);
-  const a = atr(h.high, h.low, h.close, 14);
-  const { k, d } = stochastic(h.high, h.low, h.close);
+  const x = compute(h);
   const sig = new Array(h.close.length).fill(false);
-  for (let i = 55; i < h.close.length; i++) {
-    const up = h.close[i] > e50[i] && e50[i] > e50[i - 3];
-    const cross = k[i] != null && d[i] != null && k[i - 1] != null && d[i - 1] != null &&
-      k[i - 1] <= d[i - 1] && k[i] > d[i] && Math.min(k[i - 1], d[i - 1]) < 35;
-    sig[i] = up && cross && a[i] > 0;
-  }
-  return { sig, a, e50, k };
+  for (let i = 60; i < h.close.length; i++) sig[i] = entryAt(x, i);
+  return { sig, a: x.u, x };
 }
 
 function backtest(h, ind, s, rtFeePct, holds) {
   const trades = [];
   const n = h.close.length;
-  for (let i = 55; i < n - 1; i++) {
+  for (let i = 60; i < n - 1; i++) {
     if (!ind.sig[i]) continue;
     const entry = h.close[i];
     const A = ind.a[i];
@@ -117,9 +110,9 @@ export function analyze(symbol, h1, d1, s0) {
   const dailyRangePct = rng / w;
   let worstDay = 0;
   for (let i = Math.max(1, dn - 60); i < dn; i++) worstDay = Math.min(worstDay, ((d1.close[i] - d1.close[i - 1]) / d1.close[i - 1]) * 100);
-  const d20 = ema(d1.close, 20);
+  const d20 = sma(d1.close, 20);
   const dailyUp = last(d1.close) > last(d20);
-  const hourlyUp = last(h1.close) > last(ind.e50) && last(ind.e50) > ind.e50[n - 4];
+  const hourlyUp = trendUpAt(ind.x, n - 1);
   const chg5d = dn > 5 ? ((d1.close[dn - 1] - d1.close[dn - 6]) / d1.close[dn - 6]) * 100 : null;
 
   // fee bolak-balik sebagai % dari nilai posisi (modal penuh)

@@ -93,7 +93,7 @@ function Card({ r, rank, onOpen, onRecord, cfg, fee }) {
         <div><small>Rata² bersih</small><b className={r.bt.avgNet >= 0 ? "up" : "down"}>{pct(r.bt.avgNet)}</b></div>
         <div><small>Untung bersih target</small><b className="up">+{fmt(r.netTpPct, 1)}%</b></div>
         <div><small>Target / fee</small><b>{fmt(r.tpPct, 1)}% / {fmt(r.rtFeePct, 1)}%</b></div>
-        <div><small>Gerak 1 jam</small><b>{fmt(r.atrPct, 1)}%</b></div>
+        <div><small>Gerak 1σ Bollinger</small><b>{fmt(r.atrPct, 1)}%</b></div>
         <div><small>Volume/hari</small><b>{volFmt(r.dollarVol)}</b></div>
       </div>
       <p className="s-chk">
@@ -220,6 +220,17 @@ export default function ScreenerView({ onOpen, onRecord, profile, feePct }) {
       {data.skipped?.length > 0 && <p className="disc">Tidak ada data: {data.skipped.join(", ")}.</p>}
 
       <section className="card">
+        <h3>Aturan sinyal masuk (hanya indikator ini)</h3>
+        <ul className="std">
+          <li><b>Tren naik:</b> SMA 20 di atas SMA 50, SMA 50 naik, dan ADX (DMI) ≥ 18</li>
+          <li><b>Koreksi:</b> RSI 14 sempat ≤ 45 lalu berbalik naik</li>
+          <li><b>Pemicu:</b> Stoch RSI K menyilang naik di atas D dari zona bawah</li>
+          <li><b>Ruang gerak:</b> Bandwidth Bollinger cukup lebar dan harga belum di atas pita atas</li>
+          <li><b>Target &amp; batas rugi:</b> 1,5σ dan 1σ Bollinger (σ = lebar pita ÷ 4), maksimal ditahan 12 jam</li>
+        </ul>
+      </section>
+
+      <section className="card">
         <h3>Standar “kuat” untuk trade</h3>
         <ul className="std">
           {(data.results[0]?.checks || []).map((c) => <li key={c.k}>{c.label}</li>)}
@@ -244,7 +255,7 @@ export default function ScreenerView({ onOpen, onRecord, profile, feePct }) {
       </section>
 
       <p className="disc">
-        “Peluang menang historis” = persentase trade yang untung bersih (setelah fee) saat aturan 1 jam yang sama diuji pada ±2 tahun riwayat saham itu, dikoreksi ke bawah bila sampelnya sedikit. Ini bukan jaminan: masa lalu tidak menjamin masa depan, hasil terbaik dari puluhan saham cenderung terlihat lebih bagus dari kenyataan, dan saham murah bisa gap turun, sulit dijual, atau reverse split. Gunakan SL, jangan pakai seluruh modal pada satu saham. Bukan nasihat keuangan.
+        “Peluang menang historis” = persentase trade yang untung bersih (setelah fee) saat aturan 1 jam yang sama (tren SMA 20/50 + ADX, koreksi RSI, pemicu Stoch RSI, ruang gerak dari Bandwidth Bollinger; target dan batas rugi dari lebar pita Bollinger) diuji pada ±2 tahun riwayat saham itu, dikoreksi ke bawah bila sampelnya sedikit. Ini bukan jaminan: masa lalu tidak menjamin masa depan, hasil terbaik dari puluhan saham cenderung terlihat lebih bagus dari kenyataan, dan saham murah bisa gap turun, sulit dijual, atau reverse split. Gunakan SL, jangan pakai seluruh modal pada satu saham. Bukan nasihat keuangan.
       </p>
     </div>
   );
