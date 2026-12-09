@@ -12,6 +12,7 @@ const WINS = [[0, "Semua"], [50, "≥ 50%"], [55, "≥ 55%"], [60, "≥ 60%"]];
 const SORTS = [["score", "Terbaik"], ["win", "Peluang menang"], ["usd", "Untung tertinggi"]];
 const CALL = {
   BELI: { t: "BELI SEKARANG", s: "Semua syarat masuk terpenuhi" },
+  LEMAH: { t: "SYARAT LOLOS, TAPI LEMAH", s: "Riwayat saham ini sendiri rugi. Jangan beli." },
   TUNGGU: { t: "TUNGGU", s: "Tren naik, tapi belum ada pemicu masuk" },
   HINDARI: { t: "JANGAN DULU", s: "Tren 1 jam belum naik" },
 };

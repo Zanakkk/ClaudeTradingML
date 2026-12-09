@@ -343,7 +343,7 @@ nav button span { font-size: 10px; }
 .q-call { display: flex; flex-direction: column; gap: 2px; padding: 10px 12px; border-radius: 12px; background: var(--raised); }
 .q-call b { font: 700 16px var(--display); letter-spacing: .02em; } .q-call span { font-size: 12.5px; color: var(--muted); }
 .q-call.BELI { background: var(--up); } .q-call.BELI b, .q-call.BELI span { color: #052418; }
-.q-call.TUNGGU b { color: var(--amber); } .q-call.HINDARI b { color: var(--muted); }
+.q-call.TUNGGU b, .q-call.LEMAH b { color: var(--amber); } .q-call.HINDARI b { color: var(--muted); }
 .q-stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
 .q-stats div, .q-plan div { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .q-stats small, .q-plan small { color: var(--muted); font-size: 10.5px; letter-spacing: .04em; text-transform: uppercase; }

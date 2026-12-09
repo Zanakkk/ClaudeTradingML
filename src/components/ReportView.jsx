@@ -59,7 +59,13 @@ export default function ReportView({ profile, onOpen }) {
               </div>
             );
           })}
-          <div className="r-tr sep">
+          {[["lemah", "Aturan lolos, saham rugi (LEMAH)"], ["pantau", "Dipantau (TUNGGU)"]].map(([k, label]) => { const s = d.groups[k].all; return (
+            <div className={`r-tr${k === "lemah" ? " sep" : ""}`} key={k}>
+              <span>{label}</span><span>{s.n}</span>
+              <span>{s.n ? `${s.wins}/${s.n} · ${n0(s.winRate)}` : "–"}</span><span>{n0(s.predWin)}</span>
+              <span className={s.avgNet == null ? "" : s.avgNet >= 0 ? "up" : "down"}>{s.avgNet == null ? "–" : pct(s.avgNet, 2)}</span>
+            </div>); })}
+          <div className="r-tr">
             <span>Tab Sinyal (15 mnt)</span>
             <span>{d.groups.sinyal.all.n}</span>
             <span>{d.groups.sinyal.all.n ? `${d.groups.sinyal.all.wins}/${d.groups.sinyal.all.n} · ${n0(d.groups.sinyal.all.winRate)}` : "–"}</span>
@@ -67,6 +73,7 @@ export default function ReportView({ profile, onOpen }) {
             <span className={d.groups.sinyal.all.avgNet >= 0 ? "up" : "down"}>{d.groups.sinyal.all.n ? pct(d.groups.sinyal.all.avgNet, 2) : "–"}</span>
           </div>
         </div>
+        <p className="s-note">Empat baris pertama = sinyal BELI SEKARANG (dasar syarat top up). Baris LEMAH dan Dipantau hanya pembanding: ikut dicatat supaya terbukti apakah filter “jangan beli” memang benar.</p>
         <p className="s-note">“Menang” = hasil bersih setelah fee positif. “Prediksi” = rata-rata peluang menang yang ditampilkan Screener saat sinyal muncul. Kalau Keyakinan Tinggi tidak lebih baik dari Sedang dan Rendah, filter keyakinannya belum berguna.</p>
         {hi.n >= 5 && <p className="s-line">Keyakinan Tinggi: batas bawah win rate (selang 90%) <b>{n0(hi.winLow)}</b>. Tembus {hi.byRes.tp} target, {hi.byRes.sl} batas rugi, {hi.byRes.time} waktu habis.</p>}
       </section>
@@ -87,7 +94,7 @@ export default function ReportView({ profile, onOpen }) {
           <div className="pos" key={t.id}>
             <div className="pos-h">
               <button className="linkb" onClick={() => onOpen(t.symbol)}><b>{t.symbol}</b></button>
-              <span className="muted">{t.src === "sinyal" ? "Sinyal 15 mnt" : t.conf} · {ago(t.createdAt)}</span>
+              <span className="muted">{t.src === "sinyal" ? "Sinyal 15 mnt" : t.call === "BELI" ? t.conf : t.call === "LEMAH" ? "LEMAH" : "Dipantau"} · {ago(t.createdAt)}</span>
             </div>
             <div className="pos-m">
               <span>Masuk {px(t.cur, t.entry)}</span>
@@ -108,7 +115,7 @@ export default function ReportView({ profile, onOpen }) {
             <div className="pos" key={t.id}>
               <div className="pos-h">
                 <button className="linkb" onClick={() => onOpen(t.symbol)}><b>{t.symbol}</b></button>
-                <span className="muted">{when(t.createdAt)} · {t.src === "sinyal" ? "Sinyal 15 mnt" : t.conf}</span>
+                <span className="muted">{when(t.createdAt)} · {t.src === "sinyal" ? "Sinyal 15 mnt" : t.call === "BELI" ? t.conf : t.call === "LEMAH" ? "LEMAH" : "Dipantau"}</span>
                 <b className={t.netPct >= 0 ? "up" : "down"}>{pct(t.netPct, 2)}</b>
               </div>
               <div className="pos-m">
@@ -124,7 +131,7 @@ export default function ReportView({ profile, onOpen }) {
       <section className="card">
         <h3>Cara menilainya</h3>
         <p className="s-note" style={{ marginTop: 0 }}>
-          Semua sinyal BELI SEKARANG dicatat otomatis, tanpa dipilih-pilih, satu kali per saham (jeda 3 jam). Harga masuk = harga saat sinyal. Candle sesudahnya diperiksa maksimal 12 candle (Screener 1 jam, Sinyal 15 menit): target atau batas rugi yang kena lebih dulu menentukan hasil. Bila keduanya kena di candle yang sama, dihitung rugi. Bila habis waktu, keluar di harga tutup candle ke-12. Fee beli + jual sudah dikurangkan. Saat harga loncat melewati target atau batas rugi (gap), dipakai harga loncatannya. Hanya saham AS yang dicatat; saham Indonesia belum.
+          Semua sinyal BELI SEKARANG dicatat otomatis, tanpa dipilih-pilih, satu kali per saham (jeda 3 jam). Saham dengan aturan lolos tapi riwayat sendiri rugi (LEMAH) dan saham tren naik yang layak dipantau (TUNGGU) juga dicatat sebagai pembanding, jeda 12 jam. Harga masuk = harga saat sinyal. Candle sesudahnya diperiksa maksimal 12 candle (Screener 1 jam, Sinyal 15 menit): target atau batas rugi yang kena lebih dulu menentukan hasil. Bila keduanya kena di candle yang sama, dihitung rugi. Bila habis waktu, keluar di harga tutup candle ke-12. Fee beli + jual sudah dikurangkan. Saat harga loncat melewati target atau batas rugi (gap), dipakai harga loncatannya. Hanya saham AS yang dicatat; saham Indonesia belum.
         </p>
         <div className="row-btn"><button className="btn ghost sm" onClick={load}>Segarkan</button></div>
       </section>

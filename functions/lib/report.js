@@ -39,20 +39,23 @@ export function gate(st) {
 export function buildReport(rows, now = Date.now()) {
   const sorted = [...rows].sort((a, b) => a.createdAt - b.createdAt);
   const out = { generatedAt: now, total: rows.length, groups: {} };
-  for (const src of ["screener", "sinyal"]) {
-    const rs = sorted.filter((x) => x.src === src);
-    const g = { all: stats(rs) };
-    if (src === "screener") for (const c of CONF) g[c] = stats(rs.filter((x) => x.conf === c));
-    out.groups[src] = g;
-  }
-  const hi = sorted.filter((x) => x.src === "screener" && x.conf === "Tinggi" && x.status === "done");
+  const callOf = (x) => x.call || "BELI";
+  const scr = sorted.filter((x) => x.src === "screener" && callOf(x) === "BELI");
+  const g = { all: stats(scr) };
+  for (const c of CONF) g[c] = stats(scr.filter((x) => x.conf === c));
+  out.groups.screener = g;
+  out.groups.sinyal = { all: stats(sorted.filter((x) => x.src === "sinyal")) };
+  // pembanding: sinyal yang TIDAK memenuhi syarat BELI penuh (tidak ikut syarat top up)
+  out.groups.lemah = { all: stats(sorted.filter((x) => x.src === "screener" && callOf(x) === "LEMAH")) };
+  out.groups.pantau = { all: stats(sorted.filter((x) => x.src === "screener" && callOf(x) === "TUNGGU")) };
+  const hi = scr.filter((x) => x.conf === "Tinggi" && x.status === "done");
   out.gate = gate(out.groups.screener.Tinggi);
   // kurva kumulatif % bersih (urut waktu selesai)
   const byDone = (rs) => [...rs].sort((a, b) => a.resolvedAt - b.resolvedAt);
   const curve = (rs) => byDone(rs).reduce((a, x) => [...a, +((a.at(-1) ?? 0) + x.netPct).toFixed(2)], [0]);
-  out.curve = { Tinggi: curve(hi), all: curve(sorted.filter((x) => x.status === "done")) };
+  out.curve = { Tinggi: curve(hi), all: curve(scr.filter((x) => x.status === "done")) };
   const pick = (x) => ({
-    id: x.id, symbol: x.symbol, src: x.src, conf: x.conf, cur: x.cur, entry: x.entry, sl: x.sl, tp: x.tp,
+    id: x.id, symbol: x.symbol, src: x.src, call: callOf(x), conf: x.conf, cur: x.cur, entry: x.entry, sl: x.sl, tp: x.tp,
     createdAt: x.createdAt, status: x.status, res: x.res ?? null, exit: x.exit ?? null, bars: x.bars ?? null,
     netPct: x.netPct ?? null, predWin: x.predWin ?? null, resolvedAt: x.resolvedAt ?? null, maxBars: 12, barSec: x.barSec,
   });

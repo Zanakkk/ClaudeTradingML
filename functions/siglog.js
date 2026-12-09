@@ -2,25 +2,34 @@ import { candles } from "./yahoo.js";
 import { gradeSignal } from "./lib/grade.js";
 
 const COL = "signal_log";
-const COOLDOWN_MS = 3 * 3600e3;   // satu simbol tidak dicatat lagi dalam 3 jam sejak catatan terakhir
+const COOLDOWN_MS = 3 * 3600e3;   // sinyal BELI: satu simbol tidak dicatat lagi dalam 3 jam
+const COOLDOWN_SOFT = 12 * 3600e3; // LEMAH/TUNGGU: 12 jam, supaya tidak menumpuk sampel yang saling mirip
+const keyOf = (x) => `${x.src}:${x.call || "BELI"}:${x.symbol}`;
 const VOID_MS = 7 * 864e5;        // belum selesai setelah 7 hari (data hilang) → dibatalkan, tidak dihitung
 
 // Ubah hasil Screener (hanya "BELI SEKARANG") dan hasil Sinyal 15 menit (BUY) menjadi catatan seragam.
 export function fromScreener(out, now = Date.now()) {
-  return out.results
-    .filter((r) => r.call === "BELI" && r.entry && r.lastT)
-    .map((r) => ({
-      src: "screener", tf: "1h", barSec: 3600, symbol: r.symbol, cur: r.cur, conf: r.conf, strong: !!r.strong, score: r.score,
-      barT: r.lastT, entry: r.entry.price, sl: r.entry.sl, tp: r.entry.tp, rtFeePct: r.rtFeePct,
+  const items = [];
+  for (const r of out.results) {
+    if (!r.lastT) continue;
+    // BELI & LEMAH: aturan masuk terpenuhi sekarang. TUNGGU: tren naik & saham layak dipantau (KANDIDAT/PANTAU), masuk hipotetis di harga sekarang.
+    const watch = r.call === "TUNGGU" && (r.verdict === "KANDIDAT" || r.verdict === "PANTAU");
+    if (!(r.call === "BELI" || r.call === "LEMAH" || watch)) continue;
+    const e = r.entry || { price: r.price, sl: r.price * (1 - r.slPct / 100), tp: r.price * (1 + r.tpPct / 100) };
+    items.push({
+      src: "screener", call: r.call, tf: "1h", barSec: 3600, symbol: r.symbol, cur: r.cur, conf: r.conf, strong: !!r.strong, score: r.score,
+      barT: r.lastT, entry: e.price, sl: e.sl, tp: e.tp, rtFeePct: r.rtFeePct,
       predWin: r.bt.winShr != null ? +(r.bt.winShr * 100).toFixed(1) : null, predMc: r.mc?.pProfit ?? null,
       predNet: +r.bt.avgNet.toFixed(2), btTrades: r.bt.trades, createdAt: now,
-    }));
+    });
+  }
+  return items;
 }
 export function fromSignals(results, now = Date.now()) {
   return results
     .filter((r) => r.action === "BUY" && r.updated)
     .map((r) => ({
-      src: "sinyal", tf: "15m", barSec: 900, symbol: r.symbol, cur: "USD", conf: "–", strong: false, score: null,
+      src: "sinyal", call: "BELI", tf: "15m", barSec: 900, symbol: r.symbol, cur: "USD", conf: "–", strong: false, score: null,
       barT: r.updated, entry: r.price, sl: r.sl, tp: r.tp, rtFeePct: (r.fee / r.positionUsd) * 100,
       predWin: null, predMc: null, predNet: +((r.netTp / r.positionUsd) * 100).toFixed(2), btTrades: null, createdAt: now,
     }));
@@ -32,17 +41,17 @@ export async function logSignals(db, items, now = Date.now()) {
   const stRef = db.doc("state/siglog");
   const last = (await stRef.get()).data()?.last || {};
   const openSnap = await db.collection(COL).where("status", "==", "open").get();
-  const open = new Set(openSnap.docs.map((d) => `${d.data().src}:${d.data().symbol}`));
+  const open = new Set(openSnap.docs.map((d) => keyOf(d.data())));
   let saved = 0;
   for (const it of items) {
-    const key = `${it.src}:${it.symbol}`;
-    if (open.has(key) || now - (last[key] || 0) < COOLDOWN_MS) continue;
+    const key = keyOf(it);
+    if (open.has(key) || now - (last[key] || 0) < (it.call === "BELI" ? COOLDOWN_MS : COOLDOWN_SOFT)) continue;
     try {
-      await db.collection(COL).doc(`${it.src}_${it.symbol.replace(/[^A-Za-z0-9]/g, "")}_${it.barT}`).create({ ...it, status: "open" });
+      await db.collection(COL).doc(`${it.src}_${it.call}_${it.symbol.replace(/[^A-Za-z0-9]/g, "")}_${it.barT}`).create({ ...it, status: "open" });
       last[key] = now; open.add(key); saved++;
     } catch (e) { /* sudah ada (jalan ganda) → abaikan */ }
   }
-  for (const k of Object.keys(last)) if (now - last[k] > 864e5) delete last[k];
+  for (const k of Object.keys(last)) if (now - last[k] > 2 * 864e5) delete last[k];
   await stRef.set({ last });
   return saved;
 }

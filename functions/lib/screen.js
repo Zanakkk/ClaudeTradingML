@@ -199,7 +199,8 @@ export function analyze(symbol, h1, d1, s0) {
       tx: X.adx[k] < 18 ? "tren lemah / mendatar" : X.pdi[k] > X.mdi[k] ? "pembeli lebih kuat" : "penjual lebih kuat" },
   ];
   // Kesimpulan: siap beli (semua aturan masuk terpenuhi sekarang), tunggu (tren naik, belum ada pemicu), hindari
-  const call = setupNow && hourlyUp ? "BELI" : hourlyUp ? "TUNGGU" : "HINDARI";
+  // LEMAH = semua aturan masuk terpenuhi, tetapi riwayat saham ini sendiri rugi (rata² bersih ≤ 0 dari ≥ 8 trade)
+  const call = setupNow && hourlyUp ? (nT >= 8 && avgNet <= 0 ? "LEMAH" : "BELI") : hourlyUp ? "TUNGGU" : "HINDARI";
   const conf = nT < 8 ? "Belum cukup data" : strong ? "Tinggi" : verdict === "KANDIDAT" ? "Sedang" : "Rendah";
 
   const reasons = [];
@@ -217,7 +218,7 @@ export function analyze(symbol, h1, d1, s0) {
     rtFeePct, tpPct, slPct,
     bt: { trades: nT, winRate, winShr, avgNet, profitFactor },
     hit: { h1: hitStats(h1, tpPct / 100, slPct / 100, 1), d1: hitStats(h1, tpPct / 100, slPct / 100, 7) },
-    entry: setupNow ? { price, sl: price - s.slAtr * A, tp: price + s.tpAtr * A } : null,
+    entry: setupNow && hourlyUp ? { price, sl: price - s.slAtr * A, tp: price + s.tpAtr * A } : null,
     mc, netTpPct, holdH, checks, strong, ind: rows, call, conf,
     score: Math.round(score), verdict, reasons,
   };
