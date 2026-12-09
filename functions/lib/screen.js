@@ -212,7 +212,7 @@ export function analyze(symbol, h1, d1, s0) {
   if (avgNet <= 0 && nT >= 8) reasons.push("rata-rata hasil bersih negatif");
 
   return {
-    symbol, status: "ok", cur: idx ? "IDR" : "USD", feePct: s.feePctPerSide, price, chg5d, atrPct, dailyRangePct, dollarVol, worstDay,
+    symbol, status: "ok", lastT: h1.t[n - 1], cur: idx ? "IDR" : "USD", feePct: s.feePctPerSide, price, chg5d, atrPct, dailyRangePct, dollarVol, worstDay,
     hourlyUp, dailyUp, setupNow,
     rtFeePct, tpPct, slPct,
     bt: { trades: nT, winRate, winShr, avgNet, profitFactor },

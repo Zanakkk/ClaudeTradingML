@@ -13,6 +13,8 @@ import { getAuth } from "firebase-admin/auth";
 import { journalOp } from "./journal.js";
 import { DEFAULTS } from "./config.js";
 import { isIdx, curOf, feeSettings } from "./lib/market.js";
+import { fromScreener, fromSignals, logSignals, gradeOpen, loadRows } from "./siglog.js";
+import { buildReport } from "./lib/report.js";
 
 initializeApp();
 const REGION = "us-central1";
@@ -127,6 +129,11 @@ export const api = onRequest(
         );
       }
 
+      if (req.path === "/api/report") {
+        // rapor sinyal: hasil nyata semua sinyal yang dicatat sistem (publik, bukan data pribadi)
+        return json(res, 200, buildReport(await loadRows(db())), "public, max-age=60");
+      }
+
       if (req.path === "/api/screener") {
         const settings = await getSettings();
         const custom = req.query.symbols ? parseSymbols(req.query.symbols, 120) : null;
@@ -210,6 +217,7 @@ export const scan = onSchedule(
     const settings = await getSettings();
     const results = await scanSymbols(settings.symbols, settings);
     const buys = results.filter((r) => r.action === "BUY");
+    try { await gradeOpen(db(), "15m"); await logSignals(db(), fromSignals(results)); } catch (e) { console.error("siglog", e); }
     if (!buys.length) return;
 
     // satu notifikasi per ticker per hari
@@ -248,6 +256,8 @@ export const screen = onSchedule(
   async () => {
     const out = await runScreener(UNIVERSE, await getSettings());
     await db().doc("screener/latest").set(out);
+    // Rapor: nilai sinyal lama, lalu catat sinyal "BELI SEKARANG" yang baru
+    try { await gradeOpen(db()); await logSignals(db(), fromScreener(out)); } catch (e) { console.error("siglog", e); }
 
     // Arsip harian: 1 dokumen kecil per hari, ditulis hanya pada run setelah bursa tutup (jam 16 NY).
     const ny = new Date(new Date().toLocaleString("en-US", { timeZone: "America/New_York" }));

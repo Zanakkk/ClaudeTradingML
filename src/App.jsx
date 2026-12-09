@@ -8,6 +8,7 @@ import ScreenerView from "./components/ScreenerView.jsx";
 import WatchlistView from "./components/WatchlistView.jsx";
 import PortfolioView from "./components/PortfolioView.jsx";
 import AccountView from "./components/AccountView.jsx";
+import ReportView from "./components/ReportView.jsx";
 import RecordSheet from "./components/RecordSheet.jsx";
 import AuthScreen from "./components/AuthScreen.jsx";
 import Onboarding from "./components/Onboarding.jsx";
@@ -96,9 +97,10 @@ export default function App() {
         {tab === "chart" && cmode === "chart" && <ChartView key={symbol} symbol={symbol} watched={watch.includes(symbol)} onToggleWatch={toggleWatch} />}
         {tab === "chart" && cmode === "predict" && <PredictView key={symbol} symbol={symbol} onRecord={askRecord} />}
         {tab === "portfolio" && (
-          <div className="seg sub"><button className={jmode === "portfolio" ? "active" : ""} onClick={() => setJmode("portfolio")}>Portofolio</button><button className={jmode === "account" ? "active" : ""} onClick={() => setJmode("account")}>Akun &amp; pengaturan</button></div>
+          <div className="seg sub"><button className={jmode === "portfolio" ? "active" : ""} onClick={() => setJmode("portfolio")}>Portofolio</button><button className={jmode === "report" ? "active" : ""} onClick={() => setJmode("report")}>Rapor</button><button className={jmode === "account" ? "active" : ""} onClick={() => setJmode("account")}>Akun &amp; pengaturan</button></div>
         )}
         {tab === "portfolio" && jmode === "portfolio" && <PortfolioView key={bump} user={user} onLogin={setAuthMode} onOpen={go} />}
+        {tab === "portfolio" && jmode === "report" && <ReportView profile={profile} onOpen={go} />}
         {tab === "portfolio" && jmode === "account" && <AccountView fxAuto={fxAuto} user={user} profile={profile} saveProfile={saveProfile} onLogin={setAuthMode} onReplayIntro={() => setOnboard(true)} />}
       </main>
       <nav>

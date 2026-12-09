@@ -363,3 +363,18 @@ nav button span { font-size: 10px; }
 .card.filt { display: flex; flex-direction: column; gap: 10px; }
 .card.filt h3 { margin: 0; }
 .card.filt .chip-label { flex: none; min-width: 86px; font-size: 11px; color: var(--muted); align-self: center; }
+
+/* Rapor sinyal */
+.r-prog { height: 6px; border-radius: 99px; background: var(--raised); margin: 12px 0 4px; overflow: hidden; }
+.r-prog i { display: block; height: 100%; background: var(--amber); border-radius: 99px; transition: width .4s; }
+.r-checks { list-style: none; margin: 10px 0 0; padding: 0; display: grid; gap: 8px; }
+.r-checks li { display: grid; grid-template-columns: 22px 1fr auto; gap: 8px; align-items: baseline; font-size: 13.5px; line-height: 1.4; }
+.r-checks .r-mark { color: var(--down); font-weight: 700; }
+.r-checks li.ok .r-mark { color: var(--up); }
+.r-checks b { font: 500 12.5px var(--mono); color: var(--muted); white-space: nowrap; }
+.r-tbl { display: grid; margin-top: 8px; }
+.r-tr { display: grid; grid-template-columns: 1.5fr .6fr 1.1fr .8fr 1fr; gap: 6px; padding: 9px 0; border-top: 1px solid var(--line); font: 12px var(--mono); align-items: baseline; }
+.r-tr span:first-child { font: 500 12.5px var(--body); }
+.r-tr.h { border-top: 0; color: var(--muted); font: 11px var(--body); padding-top: 0; }
+.r-tr.sep { border-top: 1px dashed #2A5062; }
+@media (max-width: 420px) { .r-tr { grid-template-columns: 1.3fr .55fr 1.1fr .7fr .9fr; font-size: 11px; } }
