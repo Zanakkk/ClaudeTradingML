@@ -1,0 +1,15 @@
+[project]
+name = "riset"
+version = "0.1.0"
+description = "Riset strategi: pustaka pilihan dari awesome-quant + ML4T"
+requires-python = ">=3.12,<3.15"
+dependencies = [
+  "pandas",
+  "ml4t-diagnostic",
+  "ml4t-backtest",
+  "lightgbm",
+  "quantstats",
+  "bt",
+]
+[tool.uv]
+package = false
