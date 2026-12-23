@@ -53,7 +53,7 @@ export default function AccountView({ user, profile, saveProfile, onLogin, onRep
           <h3>Kenapa perlu akun?</h3>
           <ul className="std">
             <li>Jurnal trade tersimpan aman dan bisa dibuka dari HP mana pun</li>
-            <li>Track record: untung/rugi nyata, win rate, dan perbandingan dengan prediksi</li>
+            <li>Track record: untung/rugi nyata dan win rate</li>
             <li>Pengaturan modal dan tarif fee ikut ke mana-mana</li>
           </ul>
           <div className="row-btn" style={{ marginTop: 12 }}>

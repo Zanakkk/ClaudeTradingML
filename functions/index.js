@@ -4,16 +4,12 @@ import { initializeApp } from "firebase-admin/app";
 import { getFirestore } from "firebase-admin/firestore";
 import webpush from "web-push";
 import crypto from "node:crypto";
-import { scanSymbols } from "./signals.js";
+import { scanOrb, runValidation } from "./orb.js";
 import { candles, search, quotes } from "./yahoo.js";
-import { predict } from "./lib/predict.js";
-import { runScreener } from "./screener.js";
-import { UNIVERSE } from "./universe.js";
 import { getAuth } from "firebase-admin/auth";
 import { journalOp } from "./journal.js";
 import { DEFAULTS } from "./config.js";
-import { isIdx, curOf, feeSettings } from "./lib/market.js";
-import { fromScreener, fromSignals, logSignals, gradeOpen, loadRows } from "./siglog.js";
+import { logOrb, gradeOpen, loadRows } from "./siglog.js";
 import { buildReport } from "./lib/report.js";
 
 initializeApp();
@@ -38,7 +34,10 @@ async function initPush(settings) {
   return v;
 }
 
-const feeInfo = (s) => ({ pct: s.feePctPerSide, min: s.minFeeUsd, fixed: s.fixedFeeUsd, capital: s.capitalUsd });
+// Hasil uji terakhir. Dihitung sekali sehari oleh `check`; dihitung langsung hanya bila belum pernah ada.
+const VAL = () => db().doc("orb/validation");
+const lastValidation = async () => { const v = (await VAL().get()).data(); return v?.v === 1 ? v : null; };
+
 const json = (res, code, body, cache) => {
   if (cache) res.set("Cache-Control", cache);
   res.status(code).json(body);
@@ -47,11 +46,6 @@ const json = (res, code, body, cache) => {
 const SYMBOL_RE = /^[A-Za-z0-9.^=\-]{1,15}$/;
 const INTERVALS = ["1m", "5m", "15m", "1h", "1d", "1wk"];
 const RANGES = ["1d", "5d", "1mo", "3mo", "6mo", "1y", "2y", "5y", "max"];
-const PREDICT_TF = {
-  "15m": { interval: "15m", range: "1mo", horizon: 8, label: "2 jam" },
-  "1h": { interval: "1h", range: "6mo", horizon: 8, label: "8 jam" },
-  "1d": { interval: "1d", range: "5y", horizon: 5, label: "5 hari" },
-};
 const parseSymbols = (q, max) =>
   String(q || "").split(",").map((x) => x.trim().toUpperCase()).filter((x) => SYMBOL_RE.test(x)).slice(0, max);
 
@@ -75,10 +69,15 @@ export const api = onRequest(
 
       if (req.path === "/api/signals") {
         const settings = await getSettings();
-        const symbols = req.query.symbols ? parseSymbols(req.query.symbols, 20) : settings.symbols;
-        const results = await scanSymbols(symbols, settings);
+        const [results, val] = await Promise.all([scanOrb(settings.symbols, settings), lastValidation()]);
         const { symbols: _s, contactUrl: _c, ...pub } = settings;
-        return json(res, 200, { generatedAt: Date.now(), settings: pub, results }, "public, max-age=30, s-maxage=60, stale-while-revalidate=120");
+        return json(res, 200, { generatedAt: Date.now(), settings: pub, results, pass: val?.pass ?? null }, "public, max-age=30, s-maxage=60, stale-while-revalidate=120");
+      }
+
+      if (req.path === "/api/validation") {
+        let v = await lastValidation();
+        if (!v) { v = await runValidation(await getSettings()); await VAL().set(v); }
+        return json(res, 200, v, "public, max-age=300, s-maxage=600");
       }
 
       if (req.path === "/api/chart") {
@@ -110,45 +109,10 @@ export const api = onRequest(
         return json(res, 200, { results: await quotes(symbols) }, "public, max-age=20, s-maxage=45, stale-while-revalidate=90");
       }
 
-      if (req.path === "/api/predict") {
-        const [symbol] = parseSymbols(req.query.symbol, 1);
-        if (!symbol) return json(res, 400, { error: "symbol required" });
-        const cfg = PREDICT_TF[req.query.tf] || PREDICT_TF["1h"];
-        const [c, settings] = await Promise.all([candles(symbol, cfg.interval, cfg.range), getSettings()]);
-        const sset = feeSettings(symbol, settings);
-        const out = predict(c, sset, cfg.horizon, cfg.interval);
-        if (out.error) return json(res, 200, { symbol, error: out.error }, "public, max-age=60");
-        return json(
-          res, 200,
-          {
-            symbol, name: c.meta.shortName || "", currency: c.meta.currency, tf: req.query.tf in PREDICT_TF ? req.query.tf : "1h",
-            horizonLabel: cfg.label, interval: cfg.interval, fee: feeInfo(sset), cur: curOf(symbol), ...out,
-            history: { t: c.t.slice(-60), close: c.close.slice(-60) },
-          },
-          "public, max-age=30, s-maxage=60"
-        );
-      }
-
       if (req.path === "/api/report") {
         // rapor sinyal: hasil nyata semua sinyal yang dicatat sistem (publik, bukan data pribadi)
-        return json(res, 200, buildReport(await loadRows(db())), "public, max-age=60");
-      }
-
-      if (req.path === "/api/screener") {
-        const settings = await getSettings();
-        const custom = req.query.symbols ? parseSymbols(req.query.symbols, 120) : null;
-        if (custom) {
-          // daftar kustom: hitung langsung, tanpa cache
-          const out = await runScreener(custom, settings);
-          return json(res, 200, { ...out, custom: true, maxPriceUsd: settings.maxPriceUsd, fee: feeInfo(settings), idrPerUsd: settings.idrPerUsd }, "public, max-age=60");
-        }
-        const ref = db().doc("screener/latest");
-        const snap = await ref.get();
-        const fresh = snap.exists && snap.data().v === 8 && Date.now() - snap.data().generatedAt < 20 * 60 * 1000;
-        if (fresh && !req.query.refresh) return json(res, 200, { ...snap.data(), maxPriceUsd: settings.maxPriceUsd, fee: feeInfo(settings), idrPerUsd: settings.idrPerUsd }, "public, max-age=60");
-        const out = await runScreener(UNIVERSE, settings);
-        await ref.set(out);
-        return json(res, 200, { ...out, maxPriceUsd: settings.maxPriceUsd, fee: feeInfo(settings), idrPerUsd: settings.idrPerUsd }, "public, max-age=60");
+        const [rows, val] = await Promise.all([loadRows(db()), lastValidation()]);
+        return json(res, 200, buildReport(rows, val), "public, max-age=60");
       }
 
       if (["/api/journal", "/api/profile", "/api/account"].includes(req.path) && req.method === "POST") {
@@ -210,18 +174,18 @@ export const api = onRequest(
   }
 );
 
-// Cek sinyal tiap 15 menit hanya di jam bursa AS (Senin–Jumat), kirim push untuk BUY baru.
+// Pantau breakout tiap 5 menit di jam bursa AS (Senin–Jumat), kirim push untuk setiap breakout baru.
 export const scan = onSchedule(
-  { schedule: "*/15 9-15 * * 1-5", timeZone: "America/New_York", region: REGION, memory: "256MiB", timeoutSeconds: 120 },
+  { schedule: "*/5 9-15 * * 1-5", timeZone: "America/New_York", region: REGION, memory: "256MiB", timeoutSeconds: 120 },
   async () => {
     const settings = await getSettings();
-    const results = await scanSymbols(settings.symbols, settings);
-    const buys = results.filter((r) => r.action === "BUY");
-    try { await gradeOpen(db(), "15m"); await logSignals(db(), fromSignals(results)); } catch (e) { console.error("siglog", e); }
+    const results = await scanOrb(settings.symbols, settings);
+    try { await logOrb(db(), results, settings.orb); await gradeOpen(db()); } catch (e) { console.error("siglog", e); }
+    const buys = results.filter((r) => r.today && r.state === "open");
     if (!buys.length) return;
 
     // satu notifikasi per ticker per hari
-    const day = new Date().toISOString().slice(0, 10);
+    const day = buys[0].day;
     const stRef = db().doc("state/notified");
     const st = (await stRef.get()).data() || {};
     const done = st.day === day ? st.symbols || [] : [];
@@ -230,12 +194,12 @@ export const scan = onSchedule(
     await stRef.set({ day, symbols: [...done, ...fresh.map((f) => f.symbol)] });
 
     await initPush(settings);
-    const subs = await db().collection("subs").get();
+    const [subs, val] = await Promise.all([db().collection("subs").get(), lastValidation()]);
     await Promise.all(
       fresh.flatMap((b) => {
         const payload = JSON.stringify({
-          title: `BUY ${b.symbol} @ ${b.price.toFixed(2)}`,
-          body: `SL ${b.sl.toFixed(2)} · TP ${b.tp.toFixed(2)} · posisi $${b.positionUsd.toFixed(0)} · net TP $${b.netTp.toFixed(2)}`,
+          title: `Breakout ${b.symbol} @ ${b.entry.toFixed(2)}`,
+          body: `SL ${b.sl.toFixed(2)} · TP ${b.tp.toFixed(2)} · posisi $${b.plan.usd.toFixed(0)}${val?.pass ? "" : " · strategi BELUM lolos uji, simulasi saja"}`,
           tag: b.symbol,
         });
         return subs.docs.map(async (d) => {
@@ -250,28 +214,11 @@ export const scan = onSchedule(
   }
 );
 
-// Screener dihitung ulang tiap 30 menit selama jam bursa, supaya halaman terbuka cepat.
-export const screen = onSchedule(
-  { schedule: "*/30 9-16 * * 1-5", timeZone: "America/New_York", region: REGION, memory: "512MiB", timeoutSeconds: 180 },
+// Setelah bursa tutup: nilai sinyal yang tersisa, lalu ulangi seluruh uji dengan data terbaru.
+export const check = onSchedule(
+  { schedule: "20 17 * * 1-5", timeZone: "America/New_York", region: REGION, memory: "1GiB", timeoutSeconds: 300 },
   async () => {
-    const out = await runScreener(UNIVERSE, await getSettings());
-    await db().doc("screener/latest").set(out);
-    // Rapor: nilai sinyal lama, lalu catat sinyal "BELI SEKARANG" yang baru
-    try { await gradeOpen(db()); await logSignals(db(), fromScreener(out)); } catch (e) { console.error("siglog", e); }
-
-    // Arsip harian: 1 dokumen kecil per hari, ditulis hanya pada run setelah bursa tutup (jam 16 NY).
-    const ny = new Date(new Date().toLocaleString("en-US", { timeZone: "America/New_York" }));
-    if (ny.getHours() >= 16) {
-      const day = `${ny.getFullYear()}-${String(ny.getMonth() + 1).padStart(2, "0")}-${String(ny.getDate()).padStart(2, "0")}`;
-      const rows = out.results.map((r) => ({
-        s: r.symbol, p: r.price, sc: r.score, v: r.verdict, st: r.strong ? 1 : 0, w: +r.bt.winShr.toFixed(3),
-        n: r.bt.trades, net: +r.netTpPct.toFixed(2), setup: r.setupNow ? 1 : 0, mc: r.mc?.pProfit ?? null,
-      }));
-      await db().doc(`screener_daily/${day}`).set({ day, savedAt: Date.now(), count: rows.length, rows });
-      // simpan 90 hari: hapus yang lebih lama (maks 5 dokumen per run)
-      const cutoff = new Date(ny.getTime() - 90 * 864e5).toISOString().slice(0, 10);
-      const old = await db().collection("screener_daily").where("day", "<", cutoff).limit(5).get();
-      await Promise.all(old.docs.map((d) => d.ref.delete()));
-    }
+    try { await gradeOpen(db()); } catch (e) { console.error("siglog", e); }
+    await VAL().set(await runValidation(await getSettings()));
   }
 );

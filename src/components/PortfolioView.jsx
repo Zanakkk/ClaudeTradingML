@@ -86,7 +86,7 @@ export default function PortfolioView({ user, onLogin, onOpen }) {
 
       <section className="card">
         <h3>Posisi terbuka · {open.length}</h3>
-        {!open.length && <p className="muted">Belum ada. Di Screener, tekan “Catat masuk” setelah kamu membeli di Gotrade.</p>}
+        {!open.length && <p className="muted">Belum ada. Di tab Sinyal, tekan “Catat masuk” setelah kamu membeli di Gotrade.</p>}
         {open.map((t) => {
           const u = unreal(t), p = live[t.symbol];
           const hitTp = p != null && t.tp && p >= t.tp, hitSl = p != null && t.sl && p <= t.sl;

@@ -1,95 +1,47 @@
 import { candles } from "./yahoo.js";
-import { gradeSignal } from "./lib/grade.js";
+import { sessions, nyTime, runDay, netPct } from "./lib/orb.js";
 
 const COL = "signal_log";
-const COOLDOWN_MS = 3 * 3600e3;   // sinyal BELI: satu simbol tidak dicatat lagi dalam 3 jam
-const COOLDOWN_SOFT = 12 * 3600e3; // LEMAH/TUNGGU: 12 jam, supaya tidak menumpuk sampel yang saling mirip
-const keyOf = (x) => `${x.src}:${x.call || "BELI"}:${x.symbol}`;
-const VOID_MS = 7 * 864e5;        // belum selesai setelah 7 hari (data hilang) → dibatalkan, tidak dihitung
+const VOID_MS = 7 * 864e5; // belum selesai setelah 7 hari (data hilang) → dibatalkan, tidak dihitung
 
-// Ubah hasil Screener (hanya "BELI SEKARANG") dan hasil Sinyal 15 menit (BUY) menjadi catatan seragam.
-export function fromScreener(out, now = Date.now()) {
-  const items = [];
-  for (const r of out.results) {
-    if (!r.lastT) continue;
-    // BELI & LEMAH: aturan masuk terpenuhi sekarang. TUNGGU: tren naik & saham layak dipantau (KANDIDAT/PANTAU), masuk hipotetis di harga sekarang.
-    const watch = r.call === "TUNGGU" && (r.verdict === "KANDIDAT" || r.verdict === "PANTAU");
-    if (!(r.call === "BELI" || r.call === "LEMAH" || watch)) continue;
-    const e = r.entry || { price: r.price, sl: r.price * (1 - r.slPct / 100), tp: r.price * (1 + r.tpPct / 100) };
-    items.push({
-      src: "screener", call: r.call, tf: "1h", barSec: 3600, symbol: r.symbol, cur: r.cur, conf: r.conf, strong: !!r.strong, score: r.score,
-      barT: r.lastT, entry: e.price, sl: e.sl, tp: e.tp, rtFeePct: r.rtFeePct,
-      predWin: r.bt.winShr != null ? +(r.bt.winShr * 100).toFixed(1) : null, predMc: r.mc?.pProfit ?? null,
-      predNet: +r.bt.avgNet.toFixed(2), btTrades: r.bt.trades, createdAt: now,
-    });
-  }
-  return items;
-}
-export function fromSignals(results, now = Date.now()) {
-  return results
-    .filter((r) => r.action === "BUY" && r.updated)
-    .map((r) => ({
-      src: "sinyal", call: "BELI", tf: "15m", barSec: 900, symbol: r.symbol, cur: "USD", conf: "–", strong: false, score: null,
-      barT: r.updated, entry: r.price, sl: r.sl, tp: r.tp, rtFeePct: (r.fee / r.positionUsd) * 100,
-      predWin: null, predMc: null, predNet: +((r.netTp / r.positionUsd) * 100).toFixed(2), btTrades: null, createdAt: now,
-    }));
-}
-
-// Simpan sinyal baru. Lewati bila simbol sama masih terbuka atau baru dicatat (cooldown).
-export async function logSignals(db, items, now = Date.now()) {
-  if (!items.length) return 0;
-  const stRef = db.doc("state/siglog");
-  const last = (await stRef.get()).data()?.last || {};
-  const openSnap = await db.collection(COL).where("status", "==", "open").get();
-  const open = new Set(openSnap.docs.map((d) => keyOf(d.data())));
+// Setiap breakout yang masuk dicatat, tanpa dipilih-pilih. Satu dokumen per saham per hari.
+export async function logOrb(db, results, setting, now = Date.now()) {
   let saved = 0;
-  for (const it of items) {
-    const key = keyOf(it);
-    if (open.has(key) || now - (last[key] || 0) < (it.call === "BELI" ? COOLDOWN_MS : COOLDOWN_SOFT)) continue;
+  for (const r of results) {
+    if (!r.today || !r.entryT) continue; // open, atau sudah selesai di antara dua pemindaian
+    const id = `orb_${r.symbol.replace(/[^A-Za-z0-9]/g, "")}_${r.day}`;
     try {
-      await db.collection(COL).doc(`${it.src}_${it.call}_${it.symbol.replace(/[^A-Za-z0-9]/g, "")}_${it.barT}`).create({ ...it, status: "open" });
-      last[key] = now; open.add(key); saved++;
-    } catch (e) { /* sudah ada (jalan ganda) → abaikan */ }
+      await db.collection(COL).doc(id).create({
+        src: "orb", symbol: r.symbol, day: r.day, setting, entry: r.entry, sl: r.sl, tp: r.tp,
+        rtFeePct: r.plan.feePct, createdAt: now, status: "open",
+      });
+      saved++;
+    } catch (e) {
+      if (e.code !== 6) throw e; // 6 = sudah tercatat
+    }
   }
-  for (const k of Object.keys(last)) if (now - last[k] > 2 * 864e5) delete last[k];
-  await stRef.set({ last });
   return saved;
 }
 
-async function pool(items, limit, fn) {
-  let i = 0;
-  await Promise.all(Array.from({ length: Math.min(limit, items.length) }, async () => {
-    while (i < items.length) { const k = i++; await fn(items[k]); }
-  }));
-}
-
-// Nilai semua sinyal yang masih terbuka. tf: batasi ke "1h" / "15m" (opsional).
-export async function gradeOpen(db, tf = null, now = Date.now()) {
-  let q = db.collection(COL).where("status", "==", "open");
-  const snap = await q.limit(120).get();
-  const docs = snap.docs.filter((d) => !tf || d.data().tf === tf);
-  const groups = new Map();
-  for (const d of docs) {
-    const s = d.data(), key = `${s.symbol}|${s.tf}`;
-    if (!groups.has(key)) groups.set(key, []);
-    groups.get(key).push(d);
-  }
+// Nilai sinyal terbuka dengan aturan yang sama persis dengan pengujian (runDay).
+export async function gradeOpen(db, now = Date.now()) {
+  const snap = await db.collection(COL).where("status", "==", "open").limit(200).get();
+  const cache = new Map(), ny = nyTime(now / 1000);
   let closed = 0;
-  await pool([...groups.entries()], 6, async ([key, ds]) => {
-    const [symbol, itf] = key.split("|");
-    let h = null;
-    try { h = await candles(symbol, itf, itf === "1h" ? "1mo" : "5d"); } catch { /* coba lagi di putaran berikut */ }
-    for (const d of ds) {
-      const s = d.data();
-      const g = h ? gradeSignal(s, h, now / 1000) : null;
-      if (g) {
-        await d.ref.update({ status: "done", res: g.res, exit: g.exit, exitT: g.exitT, bars: g.bars, gross: +g.gross.toFixed(3), netPct: +g.netPct.toFixed(3), resolvedAt: now });
+  for (const d of snap.docs) {
+    const x = d.data();
+    if (x.src === "orb") {
+      if (!cache.has(x.symbol)) cache.set(x.symbol, await candles(x.symbol, "5m", "1mo").then(sessions).catch(() => []));
+      const s = cache.get(x.symbol).find((y) => y.day === x.day);
+      const r = s ? runDay(s, x.setting, x.day === ny.day ? ny.m : Infinity) : null;
+      if (r?.state === "done") {
+        await d.ref.update({ status: "done", res: r.res, entry: r.entry, exit: r.exit, exitT: r.exitT, netPct: +netPct(r, x.rtFeePct).toFixed(3), resolvedAt: now });
         closed++;
-      } else if (now - s.createdAt > VOID_MS) {
-        await d.ref.update({ status: "void", resolvedAt: now });
+        continue;
       }
     }
-  });
+    if (now - x.createdAt > VOID_MS) await d.ref.update({ status: "void", resolvedAt: now }); // termasuk sinyal aturan lama
+  }
   return closed;
 }
 

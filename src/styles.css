@@ -378,3 +378,4 @@ nav button span { font-size: 10px; }
 .r-tr.h { border-top: 0; color: var(--muted); font: 11px var(--body); padding-top: 0; }
 .r-tr.sep { border-top: 1px dashed #2A5062; }
 @media (max-width: 420px) { .r-tr { grid-template-columns: 1.3fr .55fr 1.1fr .7fr .9fr; font-size: 11px; } }
+.r-tr.r4 { grid-template-columns: 1.3fr .7fr .8fr 1fr; }

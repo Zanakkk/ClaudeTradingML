@@ -1,6 +1,6 @@
 # ClaudeTradingML
 
-Dashboard sinyal trading saham AS (React + Vite). Tren 1 jam, timing masuk 15 menit, SL/TP berbasis ATR.
+Dashboard sinyal trading saham AS (React + Vite). Satu strategi: Opening Range Breakout (range 30 menit, stop 2× range, target 2,5× stop, keluar 14:30 New York, hanya beli), lengkap dengan uji overfit.
 
 ## Jalankan
 
@@ -24,16 +24,23 @@ Cloud Functions butuh paket Blaze (ada free tier).
 ## Arsitektur
 
 - `src/` — UI React (Firebase Hosting)
-- `functions/signals.js` — Cloud Function: ambil data Yahoo paralel, hitung sinyal, cache CDN 60 detik
-- `functions/lib/` — indikator (EMA, ATR, Stochastic, VWAP) & logika sinyal
+- `functions/lib/orb.js` — aturan strategi; dipakai sama persis oleh sinyal, uji, dan rapor
+- `functions/lib/validate.js` — pencarian setting, data terkunci, PBO, reality check, Sharpe vs keberuntungan
+- `functions/orb.js` — ambil data Yahoo, status hari ini, jalankan uji
+- `functions/siglog.js` — catat & nilai setiap breakout (Firestore `signal_log`)
+- Fungsi terjadwal: `scan` (tiap 5 menit di jam bursa), `check` (uji ulang setelah bursa tutup)
 
-Tidak ada database: data selalu diambil langsung dari Yahoo dan di-cache singkat di CDN.
+Setting diubah di `functions/config.js` (`orb`) atau Firestore `config/settings`.
 
-## Roadmap
+## Tes
 
-1. Backtest baseline + biaya spread/fee
-2. Filter LightGBM (label triple-barrier), skor via endpoint terpisah
-3. Notifikasi Telegram
-4. Pindah ke Alpaca bila produk dijual (Yahoo tidak resmi)
+```bash
+npm test
+```
+
+## Batasan
+
+- Yahoo: 5 menit hanya 60 hari, 1 jam 2 tahun. Uji 2 tahun memakai range 60/120 menit.
+- Simulasi akun prop di video tidak dipakai (tidak berlaku untuk akun saham biasa).
 
 > Alat bantu analisa, bukan saran investasi.

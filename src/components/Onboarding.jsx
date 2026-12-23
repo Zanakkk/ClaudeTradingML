@@ -3,7 +3,7 @@ import { toDisp, fromDisp, sym, setMoney, rate, money } from "../lib/money.js";
 
 const SLIDES = [
   { k: "a", title: "Cari peluang, bukan menebak", body: "TradingML memindai puluhan saham Gotrade, mengujinya pada riwayat 2 tahun, lalu menghitung peluang untung dan rugi dengan simulasi Monte Carlo 1.000 jalur.", art: "◎" },
-  { k: "b", title: "Fee adalah lawan utamamu", body: "Di modal $100 (≈ Rp 1,6 juta), sekali beli lalu jual memakan sekitar $0,64 (≈ Rp 10 ribu). Trade 15 menit yang untungnya $1–2 habis dimakan fee. Karena itu aplikasi ini mengutamakan target yang jauh lebih besar dari fee, bukan trade sebanyak-banyaknya.", art: "$" },
+  { k: "b", title: "Fee adalah lawan utamamu", body: "Di modal $100 (≈ Rp 1,6 juta), sekali beli lalu jual memakan sekitar $0,64 (≈ Rp 10 ribu). Trade 15 menit yang untungnya $1–2 habis dimakan fee. Karena itu setiap hasil di aplikasi ini selalu dihitung setelah fee, dan strateginya harus lolos uji dulu sebelum dipakai dengan uang sungguhan.", art: "$" },
   { k: "c", title: "Kamu yang memegang kendali", body: "Tidak ada jaminan untung. Selalu pakai batas rugi, jangan taruh seluruh modal di satu saham, dan berhenti kalau rugi mingguan sudah sampai batasmu. Aplikasi ini alat bantu analisa, bukan saran investasi.", art: "◆" },
 ];
 

@@ -31,7 +31,7 @@ export async function journalOp(db, uid, body, feeUsd, feeIdx) {
       if (!SYMBOL_RE.test(symbol) || !usd || !price) throw new Error("bad_input");
       if (list.length >= 1500) throw new Error("full");
       const p = body.pred || {};
-      const clean = (v) => (Number.isFinite(Number(v)) ? Math.round(Number(v) * 100) / 100 : null);
+      const clean = (v) => (v != null && Number.isFinite(Number(v)) ? Math.round(Number(v) * 100) / 100 : null);
       list = [{
         id: crypto.randomUUID(), symbol, name: str(body.name, 60), status: "open", cur,
         usd, entryPrice: price, shares: usd / price, feeIn: sideOf(cur)(usd),

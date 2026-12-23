@@ -3,8 +3,7 @@ import SearchBar from "./components/SearchBar.jsx";
 import SignalsView from "./components/SignalsView.jsx";
 import MarketView from "./components/MarketView.jsx";
 import ChartView from "./components/ChartView.jsx";
-import PredictView from "./components/PredictView.jsx";
-import ScreenerView from "./components/ScreenerView.jsx";
+import TestView from "./components/TestView.jsx";
 import WatchlistView from "./components/WatchlistView.jsx";
 import PortfolioView from "./components/PortfolioView.jsx";
 import AccountView from "./components/AccountView.jsx";
@@ -19,7 +18,7 @@ import { setMoney } from "./lib/money.js";
 
 const TABS = [
   ["signals", "signals", "Sinyal"],
-  ["screener", "screener", "Screener"],
+  ["test", "predict", "Uji"],
   ["chart", "chart", "Chart"],
   ["market", "market", "Pasar"],
   ["portfolio", "journal", "Jurnal"],
@@ -28,8 +27,7 @@ const DEFAULT_PROFILE = { name: "", capital: 100, feeTier: "regular", risk: 5, c
 const load = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } };
 
 export default function App() {
-  const [tab, setTab] = useState("screener");
-  const [cmode, setCmode] = useState("chart"); // di tab Chart: grafik | prediksi
+  const [tab, setTab] = useState("signals");
   const [jmode, setJmode] = useState("portfolio"); // di tab Jurnal: portofolio | akun
   const [symbol, setSymbol] = useState(() => localStorage.getItem("symbol") || "SPY");
   const [watch, setWatch] = useState(() => load("watch", ["SPY", "QQQ", "NVDA"]));
@@ -87,15 +85,11 @@ export default function App() {
         <SearchBar onPick={open} />
       </header>
       <main>
-        {tab === "signals" && <SignalsView onOpen={(s) => { setSymbol(s); localStorage.setItem("symbol", s); setTab("chart"); window.scrollTo(0, 0); }} />}
-        {tab === "screener" && <ScreenerView onOpen={go} onRecord={askRecord} profile={profile} feePct={feePct} />}
+        {tab === "signals" && <SignalsView onOpen={go} onRecord={askRecord} onTest={() => { setTab("test"); window.scrollTo(0, 0); }} />}
+        {tab === "test" && <TestView />}
         {tab === "market" && watch.length > 0 && <div style={{ marginBottom: 12 }}><WatchlistView watch={watch} onOpen={go} onToggleWatch={toggleWatch} /></div>}
         {tab === "market" && <MarketView onOpen={(s) => { setSymbol(s); localStorage.setItem("symbol", s); setTab("chart"); window.scrollTo(0, 0); }} watch={watch} onToggleWatch={toggleWatch} />}
-        {tab === "chart" && (
-          <div className="seg sub"><button className={cmode === "chart" ? "active" : ""} onClick={() => setCmode("chart")}>Grafik</button><button className={cmode === "predict" ? "active" : ""} onClick={() => setCmode("predict")}>Prediksi &amp; beli</button></div>
-        )}
-        {tab === "chart" && cmode === "chart" && <ChartView key={symbol} symbol={symbol} watched={watch.includes(symbol)} onToggleWatch={toggleWatch} />}
-        {tab === "chart" && cmode === "predict" && <PredictView key={symbol} symbol={symbol} onRecord={askRecord} />}
+        {tab === "chart" && <ChartView key={symbol} symbol={symbol} watched={watch.includes(symbol)} onToggleWatch={toggleWatch} />}
         {tab === "portfolio" && (
           <div className="seg sub"><button className={jmode === "portfolio" ? "active" : ""} onClick={() => setJmode("portfolio")}>Portofolio</button><button className={jmode === "report" ? "active" : ""} onClick={() => setJmode("report")}>Rapor</button><button className={jmode === "account" ? "active" : ""} onClick={() => setJmode("account")}>Akun &amp; pengaturan</button></div>
         )}
